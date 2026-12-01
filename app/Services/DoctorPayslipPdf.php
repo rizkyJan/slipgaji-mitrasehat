@@ -11,8 +11,8 @@ class DoctorPayslipPdf {
    // R4.26.2: mode lampiran hanya dipilih melalui tombol PDF; email tetap format R4.25.
    $appendixMode='cash';
    if(function_exists('app') && app()->bound('request') && request()->routeIs('doctors.pdf')){
-    $candidate=(string)request()->query('lampiran','cash');
-    if(in_array($candidate,['cash','transfer','both'],true))$appendixMode=$candidate;
+    $candidate=(string)request()->query('lampiran','none');
+    if(in_array($candidate,['cash','transfer','both','none'],true))$appendixMode=$candidate;
    }
   // Kebijakan tampilan disimpan di rules dalam snapshot, bukan diambil dari profil terbaru.
   // Slip lama tanpa flags memakai default aman: komponen opsional nol disembunyikan.
@@ -327,7 +327,7 @@ class DoctorPayslipPdf {
    // R4.25: riwayat cash dibaca dari snapshot slip, bukan dari tabel rekonsiliasi
    // fee harian. Tanggal yang dicetak adalah tanggal uang diterima, bukan tanggal
    // praktik. Sisa transfer tetap saldo rencana, bukan bukti transfer dilakukan.
-   if($cashTotal>0 && $appendixMode!=='transfer'){
+   if($cashTotal>0 && in_array($appendixMode,['cash','both'],true)){
     $cashRows=(array)($s['cash']??($p->input_snapshot['cash']??[]));
     $cashEntries=[];$cashRowsSum=0;
     foreach($cashRows as $entry){

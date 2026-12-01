@@ -8,7 +8,8 @@
 <form method="get" action="{{ route('doctors.pdf',$p) }}" target="_blank" style="display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0">
  <label for="r4262-lampiran" style="font-size:13px;font-weight:600">Lampiran PDF</label>
  <select id="r4262-lampiran" name="lampiran" aria-label="Pilihan isi lampiran PDF" style="max-width:260px;border:1px solid #d4e1f5;border-radius:9px;padding:9px;background:white;color:#15345c">
-  <option value="both" selected>Cash + Transfer</option>
+  <option value="none" selected>Tanpa Cash &amp; Transfer</option>
+  <option value="both">Cash + Transfer</option>
   <option value="cash">Cash</option>
   <option value="transfer">Transfer</option>
  </select>
