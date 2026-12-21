@@ -1,6 +1,7 @@
 @extends('layouts.app')
 @section('title','Penggajian Dokter')
 @section('content')
+<div style="margin:0 0 14px"><a href="{{ route('doctors.combined.index') }}" class="btn btn-outline">Slip Honor Gabungan Dokter</a></div>
 <div class="page-head"><div><p class="eyebrow">MODUL KHUSUS DOKTER</p><h1 class="page-title">Honor & Slip Dokter</h1><p class="page-sub">Perhitungan per dokter, cabang, jadwal, pasien, tindakan, dan cash.</p></div><a href="{{ route('doctors.create',['period'=>$period]) }}" class="btn btn-primary">+ Buat Honor Dokter</a></div>
 <div style="margin:0 0 14px"><a class="btn btn-primary" href="{{ route('doctors.import.index') }}">⇪ Upload Excel & Analisis Otomatis</a></div>
 <div class="card"><div class="card-pad"><form method="get" style="display:flex;flex-wrap:wrap;gap:14px;align-items:end">

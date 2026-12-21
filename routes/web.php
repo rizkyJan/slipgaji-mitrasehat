@@ -109,3 +109,11 @@ Route::middleware(['auth', \App\Http\Middleware\NoStoreSensitiveContent::class])
         Route::post('/settings/email/disconnect', [GoogleConnectionController::class,'disconnect'])->name('google.disconnect');
     });
 });
+
+// R4.32: separate read-only aggregation; no change to original payroll routes/calculations.
+Route::middleware(['auth', \App\Http\Middleware\NoStoreSensitiveContent::class, 'can:manage-settings'])->group(function () {
+    Route::get('/doctor-combined-slips', [\App\Http\Controllers\DoctorCombinedSlipController::class, 'index'])->name('doctors.combined.index');
+    Route::post('/doctor-combined-slips', [\App\Http\Controllers\DoctorCombinedSlipController::class, 'store'])->middleware('throttle:5,1')->name('doctors.combined.store');
+    Route::get('/doctor-combined-slips/{combined}', [\App\Http\Controllers\DoctorCombinedSlipController::class, 'show'])->name('doctors.combined.show');
+    Route::get('/doctor-combined-slips/{combined}/pdf', [\App\Http\Controllers\DoctorCombinedSlipController::class, 'pdf'])->name('doctors.combined.pdf');
+});
