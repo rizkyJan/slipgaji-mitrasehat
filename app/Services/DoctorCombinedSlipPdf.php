@@ -5,92 +5,200 @@ namespace App\Services;
 use App\Models\DoctorCombinedSlip;
 use Carbon\Carbon;
 
-/** Print-only document. Never writes or recomputes doctor fees. */
-class DoctorCombinedSlipPdf
+/** R4.33: print-only R2 design; the original honor, tax and issued number are untouched. */
+final class DoctorCombinedSlipPdf
 {
     public function render(DoctorCombinedSlip $combined): string
     {
         app(DoctorCombinedSlipBuilder::class)->assertIntact($combined);
-        $s = (array) $combined->source_snapshot;
+        $snapshot = (array) $combined->source_snapshot;
+        $sources = (array) ($snapshot['sources'] ?? []);
         $pdf = new PdfCanvas();
-        $y = 0.0;
-        $page = 0;
-        $money = static fn (int $n): string => 'Rp '.number_format($n, 0, ',', '.');
-        $clip = static fn (string $text, int $max = 57): string => function_exists('mb_strimwidth')
-            ? mb_strimwidth($text, 0, $max, '..', 'UTF-8')
-            : (strlen($text) > $max ? substr($text, 0, $max - 2).'..' : $text);
-
-        $header = function () use (&$pdf, &$y, &$page, $combined, $s): void {
-            if ($page > 0) $pdf->newPage();
-            $page++;
-            $pdf->jpeg(public_path('images/logo-pdf.jpg'), 43, 765, 54, 54);
-            $pdf->rgb(.08, .22, .45);
-            $pdf->text(105, 805, 'PT. MITRA SEHAT MAJU SENTOSA', 12, true);
-            $pdf->text(105, 789, 'SLIP HONOR DOKTER GABUNGAN', 12, true);
-            $pdf->rgb(.37, .43, .52);
-            $pdf->text(548, 802, 'HALAMAN '.$page, 8, false, 'right');
-            $pdf->line(43, 758, 548, 758, 1);
-            $pdf->text(43, 738, 'Nama Dokter: '.((string) ($s['doctor_name'] ?? '-')), 10, true);
-            $pdf->text(43, 722, 'NIP: '.((string) ($s['nip'] ?? '-')), 9);
-            $periodLabel = Carbon::createFromFormat('!Y-m', (string)$combined->period)->locale('id')->translatedFormat('F Y');
-            $pdf->text(43, 706, 'Periode: '.$periodLabel, 9);
-            $pdf->text(43, 690, 'Nomor Slip Gabungan: '.$combined->slip_number, 9, true);
-            $y = 665;
-        };
-        $header();
-
-        $section = function (string $label) use (&$pdf, &$y, &$header): void {
-            if ($y < 115) $header();
-            $pdf->rgb(.88, .93, .98);
-            $pdf->rectangle(43, $y - 5, 505, 23, true);
-            $pdf->rgb(.07, .26, .54);
-            $pdf->text(51, $y + 2, $label, 10, true);
-            $y -= 33;
-        };
-        $row = function (string $label, int $amount, bool $strong = false) use (&$pdf, &$y, &$header, $money, $clip): void {
-            if ($y < 85) $header();
-            $pdf->rgb($strong ? .07 : .21, $strong ? .24 : .27, $strong ? .50 : .34);
-            $pdf->text(51, $y, $clip($label), 9, $strong);
-            $pdf->text(544, $y, $money($amount), 9, $strong, 'right');
-            $y -= 19;
-        };
-        $pdf->rgb(.36, .39, .46);
-        $pdf->text(43, $y, 'Satu nomor gabungan; nominal setiap unit berasal dari slip resmi yang telah disetujui.', 8);
-        $y -= 25;
-
-        foreach ((array) $s['sources'] as $i => $source) {
-            $label = 'UNIT '.($i + 1).' - '.strtoupper($clip((string) $source['branch'], 43));
-            $section($label);
-            $pdf->rgb(.40, .44, .49);
-            $pdf->text(51, $y, 'Sumber: '.(string) $source['number'], 8);
-            $y -= 21;
-            foreach ((array) $source['income'] as $name => $amount) {
-                if ((int)$amount !== 0) $row((string)$name, (int)$amount);
+        $name = (string) ($snapshot['doctor_name'] ?? '-');
+        $nip = (string) ($snapshot['nip'] ?? '-');
+        $number = (string) $combined->slip_number;
+        $period = Carbon::createFromFormat('!Y-m', (string) $combined->period)->locale('id')->translatedFormat('F Y');
+        $date = ($combined->issued_at ?? $combined->created_at ?? now())->locale('id')->translatedFormat('d F Y');
+        $format = static fn (int $amount): string => number_format($amount, 0, ',', '.');
+        $clip = static function (string $v, int $length = 49): string {
+            if (function_exists('mb_strlen') && function_exists('mb_substr')) {
+                return mb_strlen($v, 'UTF-8') > $length ? mb_substr($v, 0, $length - 3, 'UTF-8').'...' : $v;
             }
-            $row('TOTAL PENERIMAAN UNIT', (int)$source['gross'], true);
-            foreach ((array) $source['deductions'] as $name => $amount) {
-                if ((int)$amount !== 0) $row('Potongan - '.(string)$name, (int)$amount);
+            return strlen($v) > $length ? substr($v, 0, $length - 3).'...' : $v;
+        };
+        $blue = static function () use ($pdf): void { $pdf->rgb(.09, .27, .62); };
+        $ink = static function () use ($pdf): void { $pdf->rgb(.12, .22, .38); };
+        $muted = static function () use ($pdf): void { $pdf->rgb(.38, .45, .57); };
+        $header = static function (bool $appendix) use ($pdf, $blue, $muted): void {
+            $pdf->jpeg(public_path('images/logo-pdf.jpg'), 48, 768, 63, 63);
+            $blue();
+            $pdf->text(124, 804, 'PT. MITRA SEHAT MAJU SENTOSA', 11.7, true);
+            $muted();
+            $pdf->text(124, 788, 'Jl Veteran No 70, Sukoharjo, Jawa Tengah', 8);
+            $blue();
+            $pdf->text(548, 804, $appendix ? 'LAMPIRAN REKAP HONOR' : 'SLIP HONOR DOKTER GABUNGAN', $appendix ? 11.5 : 10.9, true, 'right');
+            $pdf->line(48, 763, 548, 763, 1.1);
+        };
+        $footer = static function () use ($pdf, $muted): void {
+            $muted();
+            $pdf->line(48, 48, 548, 48, .4);
+            $pdf->text(48, 34, 'Dokumen rahasia. Diterbitkan sistem Mitra Sehat Payroll.', 7.2);
+        };
+        $band = static function (string $title, float $y, bool $dark = false) use ($pdf, $blue): void {
+            if ($dark) {
+                $pdf->rgb(.10, .29, .64);
+                $pdf->rectangle(48, $y - 10, 500, 28, true);
+                $pdf->rgb(1, 1, 1);
+            } else {
+                $pdf->rgb(.89, .94, 1);
+                $pdf->rectangle(48, $y - 9, 500, 25, true);
+                $blue();
             }
-            $row('TOTAL POTONGAN UNIT', (int)$source['deduction'], true);
-            $row('PPh 21 tercatat pada unit ini', (int)$source['pph21'], true);
-            $row('HONOR BERSIH UNIT', (int)$source['net'], true);
-            $row('Cash unit', (int)$source['cash']);
-            $row('Transfer unit', (int)$source['transfer'], true);
-            $y -= 12;
+            $pdf->text(58, $y, $title, 9.5, true);
+        };
+
+        // MAIN SLIP: same visual hierarchy as the standalone doctor PDF.
+        $header(false);
+        $ink();
+        $meta = [
+            ['Periode', $period],
+            ['Nama Dokter', $name],
+            ['NIP', $nip],
+            ['Unit / Cabang', implode(' & ', array_map(static fn ($s) => (string) ($s['branch'] ?? '-'), $sources))],
+            ['Nomor Slip', $number],
+        ];
+        $metaY = 733;
+        foreach ($meta as [$key, $value]) {
+            $muted(); $pdf->text(48, $metaY, $key, 8.7);
+            $ink(); $pdf->text(156, $metaY, ': '.$clip($value, 58), 8.7, true);
+            $metaY -= 21;
         }
+        $y = 623;
+        $mainPage = static function () use ($pdf, $header, $footer, $number, &$y): void {
+            $footer(); $pdf->newPage(); $header(false);
+            $pdf->rgb(.38, .45, .57);
+            $pdf->text(48, 731, 'Lanjutan slip: '.$number, 9);
+            $y = 702;
+        };
+        $ensure = static function (float $need) use (&$y, $mainPage): void {
+            if ($y - $need < 235) $mainPage();
+        };
+        $mainRow = static function (string $label, int $amount, bool $bold = false) use ($pdf, $ink, $blue, $format, $clip, &$y, $ensure): void {
+            $ensure(26);
+            $bold ? $blue() : $ink();
+            $pdf->text(61, $y, $clip($label, 56), 9.2, $bold);
+            $pdf->text(538, $y, $format($amount), 9.4, $bold, 'right');
+            $y -= $bold ? 34 : 26;
+        };
+        $ensure(43);
+        $band('PENERIMAAN', $y); $y -= 37;
+        foreach ($sources as $source) $mainRow('Honor '.(string) ($source['branch'] ?? '-'), (int) $source['gross']);
+        $mainRow('TOTAL PENERIMAAN', (int) $combined->gross_total, true);
+        $y -= 11;
+        if ((int) $combined->deduction_total > 0) {
+            $ensure(48);
+            $band('PENGURANGAN', $y); $y -= 36;
+            foreach ($sources as $source) {
+                foreach ((array) ($source['deductions'] ?? []) as $label => $amount) {
+                    if ((int) $amount <= 0) continue;
+                    $mainRow((string) $label.' - '.(string) ($source['branch'] ?? '-'), (int) $amount);
+                }
+            }
+            $mainRow('TOTAL PENGURANGAN', (int) $combined->deduction_total, true);
+            $y -= 7;
+        }
+        if ((int) $combined->cash_total > 0) $mainRow('DITERIMA CASH', (int) $combined->cash_total, true);
+        if ((int) $combined->transfer_total > 0) {
+            $ensure(46);
+            $band('TRANSFER', $y, true);
+            $pdf->rgb(1, 1, 1);
+            $pdf->text(537, $y, 'Rp '.$format((int) $combined->transfer_total), 10.2, true, 'right');
+            $y -= 45;
+        }
+        // Keep the document's original issued date rather than rewriting its issuance history.
+        if ($y < 260) $mainPage();
+        $muted();
+        $terbilang = trim((string) Terbilang::rupiah((int) $combined->net_total));
+        $lines = explode("\n", wordwrap($terbilang, 73, "\n", false));
+        foreach ($lines as $i => $line) {
+            $pdf->text($i === 0 ? 48 : 114, $y, ($i === 0 ? 'Terbilang: ' : '').$line, 8);
+            $y -= 16;
+        }
+        $dateY = min($y - 40, 222);
+        if ($dateY < 184) { $mainPage(); $dateY = 220; }
+        $muted(); $pdf->line(48, $dateY + 10, 548, $dateY + 10, .5);
+        $pdf->text(548, $dateY - 9, 'Sukoharjo, '.$date, 8.8, false, 'right');
 
-        $section('REKAPITULASI GABUNGAN');
-        $row('TOTAL PENERIMAAN', (int)$combined->gross_total, true);
-        $row('TOTAL POTONGAN', (int)$combined->deduction_total, true);
-        $row('TOTAL PPh 21 TERCATAT', (int)$combined->pph21_total, true);
-        $row('TOTAL HONOR BERSIH', (int)$combined->net_total, true);
-        $row('TOTAL CASH', (int)$combined->cash_total);
-        $row('TOTAL TRANSFER', (int)$combined->transfer_total, true);
-        if ($y < 95) $header();
-        $y -= 12;
-        $pdf->rgb(.42, .45, .52);
-        $pdf->text(43, $y, 'Dokumen rekap internal, bukan bukti potong PPh 21 resmi / bukti transfer.', 8);
-        $pdf->text(43, $y - 15, 'Slip unit asli tetap berlaku dan dapat diperiksa melalui nomor sumber di atas.', 8);
+        // QR is a real public verification route, protected by an HMAC secret and full source integrity checks.
+        $qrY = $dateY - 118;
+        $verifyUrl = app(DoctorCombinedVerifyToken::class)->url($combined);
+        $pdf->qr($verifyUrl, 48, $qrY, 83);
+        $blue(); $pdf->text(145, $qrY + 65, 'VERIFIKASI KEASLIAN', 10, true);
+        $muted();
+        $pdf->text(145, $qrY + 47, 'Pindai untuk memeriksa slip gabungan', 8);
+        $pdf->text(145, $qrY + 32, 'beserta seluruh slip unit sumber.', 8);
+        $footer();
+
+        // APPENDIX: one source unit per starting page; auto-page-break for long detailed slips.
+        $detail = app(DoctorCombinedSlipDetail::class);
+        foreach ($sources as $source) {
+            $groups = $detail->forSource((array) $source);
+            $pdf->newPage();
+            $appendixY = 0.0;
+            $unitName = (string) ($source['branch'] ?? '-');
+            $appendixHeader = static function (bool $continued = false) use ($pdf, $header, $name, $unitName, $period, $source, $clip, $blue, $ink, $muted, &$appendixY): void {
+                $header(true);
+                $ink(); $pdf->text(48, 734, $clip($name, 48), 10.2, true);
+                $muted(); $pdf->text(548, 734, $period, 8.8, false, 'right');
+                $blue(); $pdf->text(48, 715, 'UNIT: '.strtoupper($clip($unitName, 51)).($continued ? ' (LANJUTAN)' : ''), 9.2, true);
+                $muted(); $pdf->text(48, 697, 'Nomor slip unit: '.(string) ($source['number'] ?? '-'), 8);
+                $pdf->line(48, 681, 548, 681, .5);
+                $pdf->rgb(.965, .972, .987); $pdf->rectangle(48, 645, 500, 25, true);
+                $blue(); $pdf->text(58, 654, 'KOMPONEN', 8.5, true);
+                $pdf->text(351, 654, 'JUMLAH', 8.4, true, 'right');
+                $pdf->text(434, 654, 'TARIF', 8.4, true, 'right');
+                $pdf->text(540, 654, 'NOMINAL (Rp)', 8.4, true, 'right');
+                $appendixY = 628;
+            };
+            $appendixHeader();
+            $appendixPageBreak = static function () use ($pdf, $footer, $appendixHeader): void {
+                $footer(); $pdf->newPage(); $appendixHeader(true);
+            };
+            foreach ($groups as $groupName => $entries) {
+                $subtotal = array_sum(array_map(static fn ($r) => (int) $r['amount'], $entries));
+                if ($appendixY < 130) $appendixPageBreak();
+                $pdf->rgb(.89, .94, 1);
+                $pdf->rectangle(48, $appendixY - 6, 500, 22, true);
+                $blue(); $pdf->text(58, $appendixY + 2, (string) $groupName, 8.7, true);
+                $pdf->text(540, $appendixY + 2, 'Rp '.$format($subtotal), 8.7, true, 'right');
+                $appendixY -= 35;
+                foreach ($entries as $entry) {
+                    if ($appendixY < 86) $appendixPageBreak();
+                    $ink();
+                    $pdf->text(61, $appendixY, $clip((string) $entry['label'], 42), 8.4);
+                    if ($entry['qty'] !== '') $pdf->text(351, $appendixY, (string) $entry['qty'], 8.3, false, 'right');
+                    if ($entry['rate'] !== '') $pdf->text(434, $appendixY, (string) $entry['rate'], 8.3, false, 'right');
+                    $pdf->text(540, $appendixY, $format((int) $entry['amount']), 8.5, false, 'right');
+                    $appendixY -= 23;
+                }
+                $appendixY -= 8;
+            }
+            $appendixSummary = static function (string $label, int $value, bool $strong) use ($pdf, $format, $clip, $ink, $blue, &$appendixY, $appendixPageBreak): void {
+                if ($appendixY < 97) $appendixPageBreak();
+                $strong ? $blue() : $ink();
+                $pdf->text(58, $appendixY, $clip($label, 53), 8.8, $strong);
+                $pdf->text(540, $appendixY, 'Rp '.$format($value), 9, $strong, 'right');
+                $appendixY -= 26;
+            };
+            $appendixY -= 3;
+            $appendixSummary('TOTAL PENERIMAAN', (int) $source['gross'], true);
+            foreach ((array) ($source['deductions'] ?? []) as $label => $amount) {
+                if ((int) $amount > 0) $appendixSummary((string) $label, (int) $amount, false);
+            }
+            if ((int) $source['cash'] > 0) $appendixSummary('DITERIMA CASH', (int) $source['cash'], false);
+            if ((int) $source['transfer'] > 0) $appendixSummary('TRANSFER', (int) $source['transfer'], true);
+            $footer();
+        }
         return $pdf->output();
     }
 }

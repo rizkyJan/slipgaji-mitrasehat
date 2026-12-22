@@ -22,6 +22,9 @@ Route::get('/verifikasi-slip/{payroll}/{token}', [SlipVerificationController::cl
 Route::get('/verifikasi-honor-dokter/{doctorPayroll}/{token}', [DoctorVerifyController::class,'show'])
     ->middleware('throttle:30,1')->name('doctors.verify');
 
+// R4.33: public HMAC QR verification for issued combined doctor slips.
+Route::get('/verifikasi-honor-gabungan/{combined}/{token}', [\App\Http\Controllers\DoctorCombinedVerifyController::class, 'show'])
+    ->middleware('throttle:20,1')->name('doctors.combined.verify');
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'show'])->name('login');
     Route::post('/login', [LoginController::class, 'login'])->name('login.submit');
