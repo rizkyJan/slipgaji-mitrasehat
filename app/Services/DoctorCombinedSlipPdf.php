@@ -13,6 +13,17 @@ final class DoctorCombinedSlipPdf
         app(DoctorCombinedSlipBuilder::class)->assertIntact($combined);
         $snapshot = (array) $combined->source_snapshot;
         $sources = (array) ($snapshot['sources'] ?? []);
+        // R4.34: urutan cetak saja. Snapshot tersimpan dan verifikasi tidak diubah.
+        $displaySources = [];
+        foreach ($sources as $source) {
+            $branch = (string) ($source['branch'] ?? '');
+            $priority = stripos($branch, 'Klinik Pratama Mitra Sehat') !== false ? 0
+                : (stripos($branch, 'Darasan') !== false ? 1 : 2);
+            $displaySources[] = ['priority' => $priority, 'position' => count($displaySources), 'source' => $source];
+        }
+        usort($displaySources, static fn (array $a, array $b): int =>
+            ($a['priority'] <=> $b['priority']) ?: ($a['position'] <=> $b['position']));
+        $sources = array_column($displaySources, 'source');
         $pdf = new PdfCanvas();
         $name = (string) ($snapshot['doctor_name'] ?? '-');
         $nip = (string) ($snapshot['nip'] ?? '-');
@@ -74,10 +85,10 @@ final class DoctorCombinedSlipPdf
             $metaY -= 21;
         }
         $y = 623;
-        $mainPage = static function () use ($pdf, $header, $footer, $number, &$y): void {
+        $mainPage = static function () use ($pdf, $header, $footer, &$y): void {
             $footer(); $pdf->newPage(); $header(false);
             $pdf->rgb(.38, .45, .57);
-            $pdf->text(48, 731, 'Lanjutan slip: '.$number, 9);
+            $pdf->text(48, 731, 'Lanjutan slip honor gabungan', 9);
             $y = 702;
         };
         $ensure = static function (float $need) use (&$y, $mainPage): void {
@@ -146,19 +157,18 @@ final class DoctorCombinedSlipPdf
             $pdf->newPage();
             $appendixY = 0.0;
             $unitName = (string) ($source['branch'] ?? '-');
-            $appendixHeader = static function (bool $continued = false) use ($pdf, $header, $name, $unitName, $period, $source, $clip, $blue, $ink, $muted, &$appendixY): void {
+            $appendixHeader = static function (bool $continued = false) use ($pdf, $header, $name, $unitName, $period, $clip, $blue, $ink, $muted, &$appendixY): void {
                 $header(true);
                 $ink(); $pdf->text(48, 734, $clip($name, 48), 10.2, true);
                 $muted(); $pdf->text(548, 734, $period, 8.8, false, 'right');
                 $blue(); $pdf->text(48, 715, 'UNIT: '.strtoupper($clip($unitName, 51)).($continued ? ' (LANJUTAN)' : ''), 9.2, true);
-                $muted(); $pdf->text(48, 697, 'Nomor slip unit: '.(string) ($source['number'] ?? '-'), 8);
-                $pdf->line(48, 681, 548, 681, .5);
-                $pdf->rgb(.965, .972, .987); $pdf->rectangle(48, 645, 500, 25, true);
-                $blue(); $pdf->text(58, 654, 'KOMPONEN', 8.5, true);
-                $pdf->text(351, 654, 'JUMLAH', 8.4, true, 'right');
-                $pdf->text(434, 654, 'TARIF', 8.4, true, 'right');
-                $pdf->text(540, 654, 'NOMINAL (Rp)', 8.4, true, 'right');
-                $appendixY = 628;
+                $pdf->line(48, 693, 548, 693, .5);
+                $pdf->rgb(.965, .972, .987); $pdf->rectangle(48, 657, 500, 25, true);
+                $blue(); $pdf->text(58, 666, 'KOMPONEN', 8.5, true);
+                $pdf->text(351, 666, 'JUMLAH', 8.4, true, 'right');
+                $pdf->text(434, 666, 'TARIF', 8.4, true, 'right');
+                $pdf->text(540, 666, 'NOMINAL (Rp)', 8.4, true, 'right');
+                $appendixY = 640;
             };
             $appendixHeader();
             $appendixPageBreak = static function () use ($pdf, $footer, $appendixHeader): void {

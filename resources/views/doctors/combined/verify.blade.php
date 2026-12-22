@@ -36,10 +36,10 @@
       <tr><td>Transfer</td><td>Rp {{ number_format($combined->transfer_total,0,',','.') }}</td></tr>
     @endif
   </table>
-  <div class="block">Slip sumber per unit</div>
+  <div class="block">Unit yang Diverifikasi</div>
   <table>
     @foreach ($sources as $source)
-      <tr><td>{{ $source['branch'] ?? '-' }}</td><td>{{ $source['number'] ?? '-' }}</td></tr>
+      <tr><td>{{ $source['branch'] ?? '-' }}</td><td>Terverifikasi</td></tr>
     @endforeach
   </table>
   <small>Hanya verifikasi dokumen internal Mitra Sehat Payroll; bukan bukti potong PPh 21 resmi atau bukti transfer bank.</small>
